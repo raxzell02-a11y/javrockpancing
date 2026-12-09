@@ -23,10 +23,6 @@
             <id>papermc-repo</id>
             <url>https://repo.papermc.io/repository/maven-public/</url>
         </repository>
-        <repository>
-            <id>rosegarden-repo</id>
-            <url>https://repo.rosewooddev.io/repository/public/</url>
-        </repository>
     </repositories>
 
     <dependencies>
@@ -38,12 +34,13 @@
             <scope>provided</scope>
         </dependency>
 
-        <!-- PlayerPoints API -->
+        <!-- PlayerPoints lokal di JavrockFish/libs/PlayerPoints.jar -->
         <dependency>
             <groupId>org.blackixx</groupId>
             <artifactId>PlayerPoints</artifactId>
             <version>3.3.2</version>
-            <scope>provided</scope>
+            <scope>system</scope>
+            <systemPath>${project.basedir}/libs/PlayerPoints.jar</systemPath>
         </dependency>
     </dependencies>
 
