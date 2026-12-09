@@ -1,168 +1,57 @@
 package id.my.javrock.fish;
 
+import org.blackixx.playerpoints.PlayerPoints;
+import org.blackixx.playerpoints.PlayerPointsAPI;
 import org.bukkit.Bukkit;
-import org.bukkit.Location;
-import org.bukkit.Sound;
-import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
-import org.bukkit.entity.Villager;
-import org.bukkit.event.EventHandler;
-import org.bukkit.event.Listener;
-import org.bukkit.event.entity.CreatureSpawnEvent;
-import org.bukkit.event.entity.EntityDamageEvent;
-import org.bukkit.event.inventory.InventoryClickEvent;
-import org.bukkit.event.inventory.InventoryType;
-import org.bukkit.event.player.PlayerInteractEntityEvent;
-import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
-import org.bukkit.inventory.Merchant;
-import org.bukkit.inventory.MerchantInventory;
-import org.bukkit.inventory.MerchantRecipe;
-import org.bukkit.persistence.PersistentDataType;
+import org.bukkit.plugin.Plugin;
 
-import java.util.ArrayList;
-import java.util.List;
+public class NpcTradeManager {
 
-public class NpcTradeManager implements Listener {
-
-    private final ConfigManager configManager;
     private final ItemFactory itemFactory;
+    private final PlayerPointsAPI pointsApi;
+    private final long cooldownDays;
 
-    public NpcTradeManager(ConfigManager configManager, ItemFactory itemFactory) {
-        this.configManager = configManager;
+    public NpcTradeManager(ItemFactory itemFactory, long cooldownDays) {
         this.itemFactory = itemFactory;
+        this.cooldownDays = Math.max(4L, cooldownDays);
+        Plugin ppPlugin = Bukkit.getPluginManager().getPlugin("PlayerPoints");
+        this.pointsApi = (ppPlugin instanceof PlayerPoints pp) ? pp.getAPI() : null;
     }
 
-    public Villager spawnFishNpc(Location loc) {
-        if (loc == null || loc.getWorld() == null) return null;
-
-        Location spawnLoc = loc.getBlock().getLocation().add(0.5, 0.0, 0.5);
-        spawnLoc.setYaw(loc.getYaw());
-        spawnLoc.setPitch(loc.getPitch());
-
-        return spawnLoc.getWorld().spawn(
-                spawnLoc,
-                Villager.class,
-                CreatureSpawnEvent.SpawnReason.CUSTOM,
-                villager -> {
-                    villager.customName(TextUtil.parse(configManager.getNpcName()));
-                    villager.setCustomNameVisible(true);
-                    villager.setProfession(Villager.Profession.FISHERMAN);
-                    villager.setVillagerType(Villager.Type.PLAINS);
-                    villager.setVillagerLevel(5);
-                    villager.setAI(false);
-                    villager.setSilent(true);
-                    villager.setInvulnerable(true);
-                    villager.setCollidable(false);
-                    villager.setPersistent(true);
-                    villager.getPersistentDataContainer().set(
-                            itemFactory.fishNpcKey,
-                            PersistentDataType.BYTE,
-                            (byte) 1
-                    );
-                }
-        );
-    }
-
-    public int removeNearbyFishNpcs(Location loc, double radius) {
-        int count = 0;
-        for (Entity entity : loc.getWorld().getNearbyEntities(loc, radius, radius, radius)) {
-            if (isFishNpc(entity)) {
-                entity.remove();
-                count++;
-            }
+    public boolean sellRareFish(Player player, ItemStack handItem) {
+        if (pointsApi == null) {
+            player.sendMessage(TextUtil.color("&cPlugin PlayerPoints tidak terdeteksi!"));
+            return false;
         }
-        return count;
+        String fishId = itemFactory.getRareFishId(handItem);
+        if (!"mythic_fin".equals(fishId) && !"abyssal_leviathan".equals(fishId)) {
+            return false;
+        }
+        int unitPoints = itemFactory.getFishPoints(handItem);
+        int amount = handItem.getAmount();
+        int totalPoints = unitPoints * amount;
+
+        handItem.setAmount(0);
+        pointsApi.give(player.getUniqueId(), totalPoints);
+        player.sendMessage(TextUtil.color("&aBerhasil menjual &f" + amount + "x ikan langka &adapat &e+" + totalPoints + " PlayerPoints&a!"));
+        return true;
     }
 
-    public boolean isFishNpc(Entity entity) {
-        if (entity == null) return false;
-        Byte flag = entity.getPersistentDataContainer().get(itemFactory.fishNpcKey, PersistentDataType.BYTE);
-        return flag != null && flag == (byte) 1;
-    }
-
-    public void openUpgradeTrade(Player player) {
-        Merchant merchant = Bukkit.createMerchant(TextUtil.parse(configManager.getNpcTradeTitle()));
-        List<MerchantRecipe> recipes = new ArrayList<>();
-
-        // 1. Trade Upgrade Pancingan Tier 1->2, 2->3, 3->4, 4->5
-        int maxTier = configManager.getMaxRodTier();
-        for (int fromTier = 1; fromTier < maxTier; fromTier++) {
-            int toTier = fromTier + 1;
-            FishModels.RodTier fromRod = configManager.getRods().get(fromTier);
-            FishModels.RodTier toRod = configManager.getRods().get(toTier);
-            if (fromRod == null || toRod == null) continue;
-
-            int crystalCost = configManager.getUpgradeCost(fromTier);
-            ItemStack ingredient1 = itemFactory.createUpgradeCrystal(crystalCost);
-            ItemStack ingredient2 = itemFactory.createRod(fromRod);
-            ItemStack result = itemFactory.createRod(toRod);
-
-            MerchantRecipe recipe = new MerchantRecipe(result, 0, 999999, false, 0, 0.0f);
-            recipe.addIngredient(ingredient1);
-            recipe.addIngredient(ingredient2);
-            recipes.add(recipe);
+    public boolean tradeCelestialCrownfishForPickaxe(Player player, ItemStack handItem) {
+        String fishId = itemFactory.getRareFishId(handItem);
+        if (!"celestial_crownfish".equals(fishId) || handItem.getAmount() < 1) {
+            player.sendMessage(TextUtil.color("&cKamu membutuhkan &6Ikan Mahkota Surgawi &cuntuk ditukar!"));
+            return false;
         }
 
-        // 2. Trade Mutiara Arus -> Umpan Pancingan
-        if (configManager.isBaitTradeEnabled()) {
-            int crystalCost = configManager.getBaitTradeCrystalCost();
-            int baitAmount = configManager.getBaitTradeResultAmount();
-            ItemStack ingredient = itemFactory.createUpgradeCrystal(crystalCost);
-            ItemStack result = itemFactory.createBait(baitAmount);
+        handItem.setAmount(handItem.getAmount() - 1);
+        ItemStack pickaxe = itemFactory.createBlastPickaxe(cooldownDays);
+        var overflow = player.getInventory().addItem(pickaxe);
+        overflow.values().forEach(drop -> player.getWorld().dropItemNaturally(player.getLocation(), drop));
 
-            MerchantRecipe baitRecipe = new MerchantRecipe(result, 0, 999999, false, 0, 0.0f);
-            baitRecipe.addIngredient(ingredient);
-            recipes.add(baitRecipe);
-        }
-
-        // 3. Trade Ikan Terlangka -> Pickaxe Blast Lv.1 (3x3)
-        if (configManager.isPickaxeTradeEnabled()) {
-            String reqFishId = configManager.getPickaxeTradeFishId();
-            FishModels.RareFish reqFish = configManager.getFishes().get(reqFishId);
-            if (reqFish != null) {
-                int fishAmount = configManager.getPickaxeTradeFishAmount();
-                ItemStack ingredient = itemFactory.createRareFish(reqFish, fishAmount);
-                ItemStack result = itemFactory.createBlastPickaxe();
-
-                MerchantRecipe pickaxeRecipe = new MerchantRecipe(result, 0, 999999, false, 0, 0.0f);
-                pickaxeRecipe.addIngredient(ingredient);
-                recipes.add(pickaxeRecipe);
-            }
-        }
-
-        merchant.setRecipes(recipes);
-        player.openMerchant(merchant, true);
-        player.playSound(player.getLocation(), Sound.ENTITY_VILLAGER_TRADE, 1f, 1f);
-    }
-
-    @EventHandler
-    public void onMerchantResultClick(InventoryClickEvent event) {
-        if (!(event.getWhoClicked() instanceof Player player)) return;
-        if (!(event.getInventory() instanceof MerchantInventory)) return;
-        if (event.getSlotType() != InventoryType.SlotType.RESULT) return;
-
-        ItemStack current = event.getCurrentItem();
-        if (itemFactory.isBlastPickaxe(current)) {
-            itemFactory.activateBlastPickaxeIfNeeded(current);
-            player.sendMessage(TextUtil.parse("<gold>" + TextUtil.toSmallCaps("kamu menukarkan ikan terlangka dengan pickaxe blast 3x3! timer durasi dimulai sekarang.")));
-            player.playSound(player.getLocation(), Sound.BLOCK_ANVIL_USE, 1f, 1.2f);
-        }
-    }
-
-    @EventHandler
-    public void onNpcInteract(PlayerInteractEntityEvent event) {
-        if (event.getHand() != EquipmentSlot.HAND) return;
-        if (!isFishNpc(event.getRightClicked())) return;
-
-        event.setCancelled(true);
-        openUpgradeTrade(event.getPlayer());
-    }
-
-    @EventHandler
-    public void onNpcDamage(EntityDamageEvent event) {
-        if (isFishNpc(event.getEntity())) {
-            event.setCancelled(true);
-        }
+        player.sendMessage(TextUtil.color("&aBerhasil menukar &6Ikan Mahkota Surgawi &adengan &cPickaxe 3x3 (Blast I)&a! Aktif minimal &e" + cooldownDays + " hari&a."));
+        return true;
     }
 }
