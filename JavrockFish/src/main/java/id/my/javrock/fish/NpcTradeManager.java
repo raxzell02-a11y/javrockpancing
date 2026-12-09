@@ -4,11 +4,11 @@ import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.Sound;
 import org.bukkit.entity.Entity;
-import org.bukkit.entity.EntityType;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.Villager;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
+import org.bukkit.event.entity.CreatureSpawnEvent;
 import org.bukkit.event.entity.EntityDamageEvent;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryType;
@@ -34,19 +34,34 @@ public class NpcTradeManager implements Listener {
     }
 
     public Villager spawnFishNpc(Location loc) {
-        Villager villager = (Villager) loc.getWorld().spawnEntity(loc, EntityType.VILLAGER);
-        villager.customName(TextUtil.parse(configManager.getNpcName()));
-        villager.setCustomNameVisible(true);
-        villager.setProfession(Villager.Profession.FISHERMAN);
-        villager.setVillagerType(Villager.Type.PLAINS);
-        villager.setVillagerLevel(5);
-        villager.setAI(false);
-        villager.setSilent(true);
-        villager.setInvulnerable(true);
-        villager.setCollidable(false);
-        villager.setPersistent(true);
-        villager.getPersistentDataContainer().set(itemFactory.fishNpcKey, PersistentDataType.BYTE, (byte) 1);
-        return villager;
+        if (loc == null || loc.getWorld() == null) return null;
+
+        Location spawnLoc = loc.getBlock().getLocation().add(0.5, 0.0, 0.5);
+        spawnLoc.setYaw(loc.getYaw());
+        spawnLoc.setPitch(loc.getPitch());
+
+        return spawnLoc.getWorld().spawn(
+                spawnLoc,
+                Villager.class,
+                CreatureSpawnEvent.SpawnReason.CUSTOM,
+                villager -> {
+                    villager.customName(TextUtil.parse(configManager.getNpcName()));
+                    villager.setCustomNameVisible(true);
+                    villager.setProfession(Villager.Profession.FISHERMAN);
+                    villager.setVillagerType(Villager.Type.PLAINS);
+                    villager.setVillagerLevel(5);
+                    villager.setAI(false);
+                    villager.setSilent(true);
+                    villager.setInvulnerable(true);
+                    villager.setCollidable(false);
+                    villager.setPersistent(true);
+                    villager.getPersistentDataContainer().set(
+                            itemFactory.fishNpcKey,
+                            PersistentDataType.BYTE,
+                            (byte) 1
+                    );
+                }
+        );
     }
 
     public int removeNearbyFishNpcs(Location loc, double radius) {
