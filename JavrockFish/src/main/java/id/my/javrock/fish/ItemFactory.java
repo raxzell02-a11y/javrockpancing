@@ -1,6 +1,5 @@
 package id.my.javrock.fish;
 
-import net.kyori.adventure.text.Component;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.enchantments.Enchantment;
@@ -9,272 +8,154 @@ import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.persistence.PersistentDataContainer;
 import org.bukkit.persistence.PersistentDataType;
-import org.bukkit.plugin.java.JavaPlugin;
+import org.bukkit.plugin.Plugin;
 
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 
 public class ItemFactory {
 
-    public final NamespacedKey rodTierKey;
-    public final NamespacedKey fishIdKey;
-    public final NamespacedKey baitKey;
-    public final NamespacedKey upgradeCrystalKey;
-    public final NamespacedKey fishNpcKey;
-    public final NamespacedKey blastPickaxeKey;
-    public final NamespacedKey blastExpireAtKey;
+    private static final long MIN_COOLDOWN_MILLIS = 4L * 24L * 60L * 60L * 1000L; // Minimal 4 hari
+    private static final DateTimeFormatter FORMATTER = DateTimeFormatter
+            .ofPattern("dd-MM-yyyy HH:mm 'WIB'")
+            .withZone(ZoneId.of("Asia/Jakarta"));
 
-    private final ConfigManager configManager;
+    private final NamespacedKey rodTierKey;
+    private final NamespacedKey rareFishIdKey;
+    private final NamespacedKey fishPointsKey;
+    private final NamespacedKey blastLevelKey;
+    private final NamespacedKey expiryEpochKey;
 
-    public ItemFactory(JavaPlugin plugin, ConfigManager configManager) {
-        this.configManager = configManager;
-        this.rodTierKey = new NamespacedKey(plugin, "javrock_rod_tier");
-        this.fishIdKey = new NamespacedKey(plugin, "javrock_fish_id");
-        this.baitKey = new NamespacedKey(plugin, "javrock_bait");
-        this.upgradeCrystalKey = new NamespacedKey(plugin, "javrock_upgrade_crystal");
-        this.fishNpcKey = new NamespacedKey(plugin, "javrock_fish_npc");
-        this.blastPickaxeKey = new NamespacedKey(plugin, "javrock_blast_pickaxe");
-        this.blastExpireAtKey = new NamespacedKey(plugin, "javrock_blast_expire_at");
+    public ItemFactory(Plugin plugin) {
+        this.rodTierKey = new NamespacedKey(plugin, "rod_tier");
+        this.rareFishIdKey = new NamespacedKey(plugin, "rare_fish_id");
+        this.fishPointsKey = new NamespacedKey(plugin, "fish_points");
+        this.blastLevelKey = new NamespacedKey(plugin, "blast_level");
+        this.expiryEpochKey = new NamespacedKey(plugin, "blast_expiry_ms");
     }
 
-    public ItemStack createRod(FishModels.RodTier rod) {
-        ItemStack item = new ItemStack(Material.FISHING_ROD);
+    public ItemStack createTier5Rod() {
+        ItemStack item = new ItemStack(Material.FISHING_ROD, 1);
         ItemMeta meta = item.getItemMeta();
         if (meta != null) {
-            meta.displayName(TextUtil.gradientSmallCaps(rod.name(), rod.gradientStart(), rod.gradientEnd()));
-            List<Component> lore = new ArrayList<>();
-            for (String line : rod.lore()) {
-                lore.add(TextUtil.parse("<gray>" + TextUtil.toSmallCaps(line)));
-            }
-            lore.add(Component.empty());
-            lore.add(TextUtil.parse("<yellow>" + TextUtil.toSmallCaps("tier pancingan: " + rod.tier() + " / " + configManager.getMaxRodTier())));
-            meta.lore(lore);
-
-            meta.setUnbreakable(true);
-            meta.addItemFlags(ItemFlag.HIDE_UNBREAKABLE, ItemFlag.HIDE_ENCHANTS);
-
-            if (rod.luckLevel() > 0) {
-                meta.addEnchant(Enchantment.LUCK_OF_THE_SEA, rod.luckLevel(), true);
-            }
-            if (rod.lureLevel() > 0) {
-                meta.addEnchant(Enchantment.LURE, rod.lureLevel(), true);
-            }
-
-            PersistentDataContainer pdc = meta.getPersistentDataContainer();
-            pdc.set(rodTierKey, PersistentDataType.INTEGER, rod.tier());
+            meta.setDisplayName(TextUtil.color("&6&lPancingan Tier 5 &8[&eMythic&8]"));
+            meta.setCustomModelData(1005);
+            meta.addEnchant(Enchantment.LUCK_OF_THE_SEA, 5, true);
+            meta.addEnchant(Enchantment.LURE, 4, true);
+            meta.addEnchant(Enchantment.UNBREAKING, 5, true);
+            meta.setLore(TextUtil.colorList(List.of(
+                    "&7Pancingan tingkat tertinggi di Javrock SMP.",
+                    "&7Bonus peluang ikan langka: &a+25%"
+            )));
+            meta.getPersistentDataContainer().set(rodTierKey, PersistentDataType.INTEGER, 5);
             item.setItemMeta(meta);
         }
         return item;
     }
 
-    public ItemStack createUpgradeCrystal(int amount) {
-        Material mat = configManager.getUpgradeItemMaterial();
-        ItemStack item = new ItemStack(mat, amount);
-        ItemMeta meta = item.getItemMeta();
-        if (meta != null) {
-            meta.displayName(TextUtil.gradientSmallCaps(
-                    configManager.getUpgradeItemName(),
-                    configManager.getUpgradeItemGradStart(),
-                    configManager.getUpgradeItemGradEnd()
-            ));
-            List<Component> lore = new ArrayList<>();
-            for (String line : configManager.getUpgradeItemLore()) {
-                if (line.contains("─")) {
-                    lore.add(TextUtil.parse("<dark_gray>" + line));
-                } else {
-                    lore.add(TextUtil.parse("<gray>" + TextUtil.toSmallCaps(line)));
-                }
-            }
-            meta.lore(lore);
-            meta.addEnchant(Enchantment.UNBREAKING, 1, true);
-            meta.addItemFlags(ItemFlag.HIDE_ENCHANTS);
-
-            PersistentDataContainer pdc = meta.getPersistentDataContainer();
-            pdc.set(upgradeCrystalKey, PersistentDataType.BYTE, (byte) 1);
-            item.setItemMeta(meta);
-        }
-        return item;
+    public ItemStack createMythicFin() {
+        return createRareFish("mythic_fin", Material.TROPICAL_FISH, 2001, 250, List.of(
+                "&7Ikan langka dari kedalaman.",
+                "&7Jual ke NPC/perintah untuk &e250 PlayerPoints"
+        ));
     }
 
-    public ItemStack createRareFish(FishModels.RareFish fish, int amount) {
-        ItemStack item = new ItemStack(fish.material(), amount);
-        ItemMeta meta = item.getItemMeta();
-        if (meta != null) {
-            meta.displayName(TextUtil.gradientSmallCaps(fish.name(), fish.gradientStart(), fish.gradientEnd()));
-            List<Component> lore = new ArrayList<>();
-            lore.add(TextUtil.parse("<gray>" + TextUtil.toSmallCaps("level ikan: ")
-                    + "<gradient:" + fish.gradientStart() + ":" + fish.gradientEnd() + ">"
-                    + TextUtil.toSmallCaps(fish.tier()) + "</gradient>"));
-
-            if (!fish.sellable()) {
-                lore.add(TextUtil.parse("<gray>" + TextUtil.toSmallCaps("status: ") + "<red>" + TextUtil.toSmallCaps("tidak bisa dijual")));
-                lore.add(Component.empty());
-                lore.add(TextUtil.parse("<gold>" + TextUtil.toSmallCaps("tukarkan di pandai pancing (/fishnpc)")));
-                lore.add(TextUtil.parse("<yellow>" + TextUtil.toSmallCaps("hadiah: pickaxe blast lv.1 (3x3)")));
-            } else if (fish.points() > 0) {
-                lore.add(TextUtil.parse("<gray>" + TextUtil.toSmallCaps("harga jual: ") + "<light_purple>" + fish.points() + " ᴘᴏɪɴᴛꜱ"));
-                lore.add(Component.empty());
-                lore.add(TextUtil.parse("<aqua>" + TextUtil.toSmallCaps("gunakan /sellfish untuk menukar points")));
-            } else {
-                lore.add(TextUtil.parse("<gray>" + TextUtil.toSmallCaps("harga jual: ") + "<green>$" + String.format("%.2f", fish.price())));
-                lore.add(Component.empty());
-                lore.add(TextUtil.parse("<aqua>" + TextUtil.toSmallCaps("gunakan /sellfish untuk menjual")));
-            }
-            meta.lore(lore);
-
-            PersistentDataContainer pdc = meta.getPersistentDataContainer();
-            pdc.set(fishIdKey, PersistentDataType.STRING, fish.id());
-            item.setItemMeta(meta);
-        }
-        return item;
+    public ItemStack createAbyssalLeviathan() {
+        return createRareFish("abyssal_leviathan", Material.COD, 2002, 750, List.of(
+                "&7Sangat langka di perairan dalam.",
+                "&7Jual ke NPC/perintah untuk &e750 PlayerPoints"
+        ));
     }
 
-    public ItemStack createBait(int amount) {
-        ItemStack item = new ItemStack(Material.PRISMARINE_CRYSTALS, amount);
-        ItemMeta meta = item.getItemMeta();
-        if (meta != null) {
-            meta.displayName(TextUtil.gradientSmallCaps("ᴜᴍᴘᴀɴ ᴍᴀɴᴄɪɴɢ ᴊᴀᴠʀᴏᴄᴋ", "#00F260", "#0575E6"));
-            List<Component> lore = new ArrayList<>();
-            lore.add(TextUtil.parse("<gray>" + TextUtil.toSmallCaps("wajib dimiliki saat memancing")));
-            lore.add(TextUtil.parse("<gray>" + TextUtil.toSmallCaps("terpakai 1 setiap lemparan")));
-            meta.lore(lore);
-
-            PersistentDataContainer pdc = meta.getPersistentDataContainer();
-            pdc.set(baitKey, PersistentDataType.BYTE, (byte) 1);
-            item.setItemMeta(meta);
-        }
-        return item;
+    public ItemStack createCelestialCrownfish() {
+        return createRareFish("celestial_crownfish", Material.PUFFERFISH, 2003, 0, List.of(
+                "&7Ikan paling langka.",
+                "&7Tukarkan ke NPC untuk &cPickaxe 3x3 (Blast I)&7."
+        ));
     }
 
-    public ItemStack createBlastPickaxe() {
-        return createBlastPickaxe(0L);
-    }
-
-    public ItemStack createBlastPickaxe(long expireAtMillis) {
-        Material mat = configManager.getBlastPickaxeMaterial();
+    private ItemStack createRareFish(String id, Material mat, int cmd, int points, List<String> lore) {
         ItemStack item = new ItemStack(mat, 1);
         ItemMeta meta = item.getItemMeta();
         if (meta != null) {
-            meta.displayName(TextUtil.gradientSmallCaps(
-                    configManager.getBlastPickaxeName(),
-                    configManager.getBlastPickaxeGradStart(),
-                    configManager.getBlastPickaxeGradEnd()
-            ));
-            int durationSec = configManager.getBlastPickaxeDurationSeconds();
-            List<Component> lore = new ArrayList<>();
-            lore.add(TextUtil.parse("<gold>" + TextUtil.toSmallCaps("blast I") + " <gray>(3x3 Area Mining)"));
-            lore.add(Component.empty());
-            for (String line : configManager.getBlastPickaxeLore()) {
-                lore.add(TextUtil.parse("<gray>" + TextUtil.toSmallCaps(line)));
-            }
-            lore.add(Component.empty());
-            if (expireAtMillis <= 0L) {
-                lore.add(TextUtil.parse("<yellow>" + TextUtil.toSmallCaps("durasi aktif: ") + "<white>" + formatDuration(durationSec)));
-                lore.add(TextUtil.parse("<gray>" + TextUtil.toSmallCaps("(timer mulai berjalan saat diterima/dipakai)")));
-            } else {
-                long remainingSec = Math.max(0L, (expireAtMillis - System.currentTimeMillis()) / 1000L);
-                lore.add(TextUtil.parse("<yellow>" + TextUtil.toSmallCaps("sisa waktu: ") + "<red>" + formatDuration(remainingSec)));
-            }
-            lore.add(TextUtil.parse("<red>" + TextUtil.toSmallCaps("tidak bisa di-enchant • hancur otomatis saat waktu habis")));
-            meta.lore(lore);
-
-            meta.setUnbreakable(true);
-            meta.addItemFlags(ItemFlag.HIDE_UNBREAKABLE, ItemFlag.HIDE_ENCHANTS);
-            meta.addEnchant(Enchantment.EFFICIENCY, 5, true);
+            meta.setDisplayName(TextUtil.color(switch (id) {
+                case "mythic_fin" -> "&d&lSirip Mitos";
+                case "abyssal_leviathan" -> "&5&lLeviatan Jurang";
+                default -> "&6&l&oIkan Mahkota Surgawi";
+            }));
+            meta.setCustomModelData(cmd);
+            meta.addEnchant(Enchantment.UNBREAKING, 1, true);
+            meta.addItemFlags(ItemFlag.HIDE_ENCHANTS);
+            meta.setLore(TextUtil.colorList(lore));
 
             PersistentDataContainer pdc = meta.getPersistentDataContainer();
-            pdc.set(blastPickaxeKey, PersistentDataType.BYTE, (byte) 1);
-            if (expireAtMillis > 0L) {
-                pdc.set(blastExpireAtKey, PersistentDataType.LONG, expireAtMillis);
-            }
+            pdc.set(rareFishIdKey, PersistentDataType.STRING, id);
+            pdc.set(fishPointsKey, PersistentDataType.INTEGER, points);
             item.setItemMeta(meta);
         }
         return item;
     }
 
-    public ItemStack activateBlastPickaxeIfNeeded(ItemStack item) {
-        if (!isBlastPickaxe(item)) return item;
+    public ItemStack createBlastPickaxe(long configuredDays) {
+        long days = Math.max(4L, configuredDays);
+        long cooldownMillis = Math.max(MIN_COOLDOWN_MILLIS, days * 24L * 60L * 60L * 1000L);
+        long expiryMs = System.currentTimeMillis() + cooldownMillis;
+
+        ItemStack pickaxe = new ItemStack(Material.NETHERITE_PICKAXE, 1);
+        ItemMeta meta = pickaxe.getItemMeta();
+        if (meta != null) {
+            String expiryText = FORMATTER.format(Instant.ofEpochMilli(expiryMs));
+            meta.setDisplayName(TextUtil.color("&c&lPickaxe 3x3 &8[&6Blast I&8]"));
+            meta.setCustomModelData(3001);
+            meta.addEnchant(Enchantment.EFFICIENCY, 4, true);
+            meta.addEnchant(Enchantment.UNBREAKING, 3, true);
+            meta.addEnchant(Enchantment.FORTUNE, 2, true);
+            meta.addEnchant(Enchantment.LUCK_OF_THE_SEA, 1, true);
+            meta.removeEnchant(Enchantment.LUCK_OF_THE_SEA);
+            meta.addItemFlags(ItemFlag.HIDE_ENCHANTS);
+
+            List<String> lore = new ArrayList<>();
+            lore.add("&7Menambang area &f3x3 &7dengan efek &6Blast I&7.");
+            lore.add("&7Akan &chancur otomatis &7jika waktu habis.");
+            lore.add("&7Expired: &e" + expiryText);
+            meta.setLore(TextUtil.colorList(lore));
+
+            PersistentDataContainer pdc = meta.getPersistentDataContainer();
+            pdc.set(blastLevelKey, PersistentDataType.INTEGER, 1);
+            pdc.set(expiryEpochKey, PersistentDataType.LONG, expiryMs);
+            pickaxe.setItemMeta(meta);
+        }
+        return pickaxe;
+    }
+
+    public boolean isExpiredBlastPickaxe(ItemStack item) {
+        if (item == null || item.getType().isAir() || !item.hasItemMeta()) return false;
         ItemMeta meta = item.getItemMeta();
-        if (meta == null) return item;
+        if (meta == null) return false;
         PersistentDataContainer pdc = meta.getPersistentDataContainer();
-        if (!pdc.has(blastExpireAtKey, PersistentDataType.LONG)) {
-            long expireAt = System.currentTimeMillis() + (configManager.getBlastPickaxeDurationSeconds() * 1000L);
-            pdc.set(blastExpireAtKey, PersistentDataType.LONG, expireAt);
-            item.setItemMeta(meta);
-            updateBlastPickaxeLore(item);
-        }
-        return item;
+        Integer blastLevel = pdc.get(blastLevelKey, PersistentDataType.INTEGER);
+        Long expiryMs = pdc.get(expiryEpochKey, PersistentDataType.LONG);
+        if (blastLevel == null || blastLevel < 1 || expiryMs == null) return false;
+        return System.currentTimeMillis() >= expiryMs;
     }
 
-    public void updateBlastPickaxeLore(ItemStack item) {
-        if (!isBlastPickaxe(item)) return;
-        ItemMeta meta = item.getItemMeta();
-        if (meta == null) return;
-        Long expireAt = meta.getPersistentDataContainer().get(blastExpireAtKey, PersistentDataType.LONG);
-        if (expireAt == null) return;
-
-        long remainingSec = Math.max(0L, (expireAt - System.currentTimeMillis()) / 1000L);
-        List<Component> lore = new ArrayList<>();
-        lore.add(TextUtil.parse("<gold>" + TextUtil.toSmallCaps("blast I") + " <gray>(3x3 Area Mining)"));
-        lore.add(Component.empty());
-        for (String line : configManager.getBlastPickaxeLore()) {
-            lore.add(TextUtil.parse("<gray>" + TextUtil.toSmallCaps(line)));
-        }
-        lore.add(Component.empty());
-        lore.add(TextUtil.parse("<yellow>" + TextUtil.toSmallCaps("sisa waktu: ") + "<red>" + formatDuration(remainingSec)));
-        lore.add(TextUtil.parse("<red>" + TextUtil.toSmallCaps("tidak bisa di-enchant • hancur otomatis saat waktu habis")));
-        meta.lore(lore);
-        item.setItemMeta(meta);
+    public int getBlastLevel(ItemStack item) {
+        if (item == null || item.getType().isAir() || !item.hasItemMeta()) return 0;
+        Integer lvl = item.getItemMeta().getPersistentDataContainer().get(blastLevelKey, PersistentDataType.INTEGER);
+        return lvl != null ? lvl : 0;
     }
 
-    public boolean isBlastPickaxe(ItemStack item) {
-        if (item == null || !item.hasItemMeta()) return false;
-        Byte val = item.getItemMeta().getPersistentDataContainer().get(blastPickaxeKey, PersistentDataType.BYTE);
-        return val != null && val == (byte) 1;
+    public String getRareFishId(ItemStack item) {
+        if (item == null || item.getType().isAir() || !item.hasItemMeta()) return null;
+        return item.getItemMeta().getPersistentDataContainer().get(rareFishIdKey, PersistentDataType.STRING);
     }
 
-    public long getBlastPickaxeExpireAt(ItemStack item) {
-        if (!isBlastPickaxe(item)) return 0L;
-        Long val = item.getItemMeta().getPersistentDataContainer().get(blastExpireAtKey, PersistentDataType.LONG);
-        return val != null ? val : 0L;
-    }
-
-    public static String formatDuration(long totalSeconds) {
-        if (totalSeconds <= 0) return "0d";
-        long hours = totalSeconds / 3600;
-        long minutes = (totalSeconds % 3600) / 60;
-        long seconds = totalSeconds % 60;
-        StringBuilder sb = new StringBuilder();
-        if (hours > 0) sb.append(hours).append("j ");
-        if (minutes > 0 || hours > 0) sb.append(minutes).append("m ");
-        sb.append(seconds).append("d");
-        return sb.toString().trim();
-    }
-
-    public int getRodTier(ItemStack item) {
-        if (item == null || !item.hasItemMeta()) return 0;
-        Integer tier = item.getItemMeta().getPersistentDataContainer().get(rodTierKey, PersistentDataType.INTEGER);
-        return tier != null ? tier : 0;
-    }
-
-    public boolean isJavrockRod(ItemStack item) {
-        return getRodTier(item) > 0;
-    }
-
-    public boolean isUpgradeCrystal(ItemStack item) {
-        if (item == null || !item.hasItemMeta()) return false;
-        Byte val = item.getItemMeta().getPersistentDataContainer().get(upgradeCrystalKey, PersistentDataType.BYTE);
-        return val != null && val == (byte) 1;
-    }
-
-    public String getFishId(ItemStack item) {
-        if (item == null || !item.hasItemMeta()) return null;
-        return item.getItemMeta().getPersistentDataContainer().get(fishIdKey, PersistentDataType.STRING);
-    }
-
-    public boolean isBait(ItemStack item) {
-        if (item == null || !item.hasItemMeta()) return false;
-        Byte val = item.getItemMeta().getPersistentDataContainer().get(baitKey, PersistentDataType.BYTE);
-        return val != null && val == (byte) 1;
+    public int getFishPoints(ItemStack item) {
+        if (item == null || item.getType().isAir() || !item.hasItemMeta()) return 0;
+        Integer pts = item.getItemMeta().getPersistentDataContainer().get(fishPointsKey, PersistentDataType.INTEGER);
+        return pts != null ? pts : 0;
     }
 }
