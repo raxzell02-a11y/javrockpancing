@@ -2,206 +2,132 @@ package id.my.javrock.fish;
 
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
-import org.bukkit.Sound;
+import org.bukkit.World;
 import org.bukkit.block.Block;
-import org.bukkit.block.BlockFace;
+import org.bukkit.block.BlockState;
+import org.bukkit.block.Container;
+import org.bukkit.entity.Item;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.block.BlockBreakEvent;
-import org.bukkit.event.enchantment.PrepareItemEnchantEvent;
-import org.bukkit.event.inventory.InventoryClickEvent;
-import org.bukkit.event.inventory.PrepareAnvilEvent;
-import org.bukkit.event.player.PlayerItemHeldEvent;
+import org.bukkit.event.entity.EntityPickupItemEvent;
+import org.bukkit.event.inventory.InventoryOpenEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
-import org.bukkit.event.player.PlayerPickupItemEvent;
+import org.bukkit.event.world.ChunkLoadEvent;
+import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
-import org.bukkit.inventory.PlayerInventory;
-import org.bukkit.plugin.java.JavaPlugin;
-
-import java.util.HashSet;
-import java.util.Set;
-import java.util.UUID;
+import org.bukkit.plugin.Plugin;
 
 public class BlastPickaxeListener implements Listener {
 
-    private final JavaPlugin plugin;
     private final ItemFactory itemFactory;
-    private final Set<UUID> breaking3x3 = new HashSet<>();
+    private boolean breakingArea = false;
 
-    public BlastPickaxeListener(JavaPlugin plugin, ItemFactory itemFactory) {
-        this.plugin = plugin;
+    public BlastPickaxeListener(Plugin plugin, ItemFactory itemFactory) {
         this.itemFactory = itemFactory;
+        // Cek otomatis tiap 20 detik di semua player online, container yang terbuka, dan item drop
+        Bukkit.getScheduler().runTaskTimer(plugin, this::purgeExpiredEverywhere, 200L, 400L);
     }
 
-    public void startExpirationTask() {
-        Bukkit.getScheduler().runTaskTimer(plugin, () -> {
-            long now = System.currentTimeMillis();
-            for (Player player : Bukkit.getOnlinePlayers()) {
-                checkAndCleanInventory(player, now);
+    public void purgeExpiredEverywhere() {
+        for (Player player : Bukkit.getOnlinePlayers()) {
+            purgeExpiredInInventory(player.getInventory(), player);
+            purgeExpiredInInventory(player.getEnderChest(), player);
+            if (player.getOpenInventory() != null) {
+                purgeExpiredInInventory(player.getOpenInventory().getTopInventory(), player);
             }
-        }, 20L, 20L);
+        }
+        for (World world : Bukkit.getWorlds()) {
+            for (Item dropped : world.getEntitiesByClass(Item.class)) {
+                if (itemFactory.isExpiredBlastPickaxe(dropped.getItemStack())) {
+                    dropped.remove();
+                }
+            }
+        }
     }
 
-    private void checkAndCleanInventory(Player player, long now) {
-        PlayerInventory inv = player.getInventory();
-        boolean destroyedAny = false;
-
+    private void purgeExpiredInInventory(Inventory inv, Player notifyPlayer) {
+        if (inv == null) return;
+        boolean removedAny = false;
         for (int i = 0; i < inv.getSize(); i++) {
             ItemStack item = inv.getItem(i);
-            if (!itemFactory.isBlastPickaxe(item)) continue;
-
-            itemFactory.activateBlastPickaxeIfNeeded(item);
-            long expireAt = itemFactory.getBlastPickaxeExpireAt(item);
-            if (expireAt > 0L && now >= expireAt) {
+            if (itemFactory.isExpiredBlastPickaxe(item)) {
                 inv.setItem(i, null);
-                destroyedAny = true;
-            } else {
-                itemFactory.updateBlastPickaxeLore(item);
+                removedAny = true;
             }
         }
-
-        if (destroyedAny) {
-            player.sendMessage(TextUtil.parse("<red>" + TextUtil.toSmallCaps("waktu aktif pickaxe blast 3x3 kamu telah habis dan item otomatis hancur!")));
-            player.playSound(player.getLocation(), Sound.ENTITY_ITEM_BREAK, 1f, 0.8f);
+        if (removedAny && notifyPlayer != null) {
+            notifyPlayer.sendMessage(TextUtil.color("&cMasa aktif &6Pickaxe 3x3 (Blast I) &ctelah habis dan item otomatis dihancurkan."));
         }
     }
 
-    @EventHandler
-    public void onJoin(PlayerJoinEvent event) {
-        checkAndCleanInventory(event.getPlayer(), System.currentTimeMillis());
-    }
-
-    @EventHandler
-    public void onItemHeld(PlayerItemHeldEvent event) {
-        Player player = event.getPlayer();
-        ItemStack item = player.getInventory().getItem(event.getNewSlot());
-        if (itemFactory.isBlastPickaxe(item)) {
-            itemFactory.activateBlastPickaxeIfNeeded(item);
-            long expireAt = itemFactory.getBlastPickaxeExpireAt(item);
-            if (expireAt > 0L && System.currentTimeMillis() >= expireAt) {
-                player.getInventory().setItem(event.getNewSlot(), null);
-                player.sendMessage(TextUtil.parse("<red>" + TextUtil.toSmallCaps("waktu aktif pickaxe blast 3x3 kamu telah habis dan item otomatis hancur!")));
-                player.playSound(player.getLocation(), Sound.ENTITY_ITEM_BREAK, 1f, 0.8f);
-            }
-        }
-    }
-
-    @EventHandler
-    public void onEnchant(PrepareItemEnchantEvent event) {
-        if (itemFactory.isBlastPickaxe(event.getItem())) {
-            event.setCancelled(true);
-        }
-    }
-
-    @EventHandler
-    public void onAnvil(PrepareAnvilEvent event) {
-        ItemStack first = event.getInventory().getItem(0);
-        ItemStack second = event.getInventory().getItem(1);
-        if (itemFactory.isBlastPickaxe(first) || itemFactory.isBlastPickaxe(second)) {
-            event.setResult(null);
-        }
-    }
-
-    @EventHandler
-    public void onGrindstoneOrSmithingClick(InventoryClickEvent event) {
-        if (event.getInventory().getType().name().equals("GRINDSTONE") || event.getInventory().getType().name().equals("SMITHING")) {
-            if (itemFactory.isBlastPickaxe(event.getCurrentItem()) || itemFactory.isBlastPickaxe(event.getCursor())) {
-                event.setCancelled(true);
-            }
-        }
-    }
-
-    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void onBlockBreak(BlockBreakEvent event) {
         Player player = event.getPlayer();
-        UUID uuid = player.getUniqueId();
-        if (breaking3x3.contains(uuid)) return;
-
         ItemStack tool = player.getInventory().getItemInMainHand();
-        if (!itemFactory.isBlastPickaxe(tool)) return;
 
-        itemFactory.activateBlastPickaxeIfNeeded(tool);
-        long expireAt = itemFactory.getBlastPickaxeExpireAt(tool);
-        if (expireAt > 0L && System.currentTimeMillis() >= expireAt) {
-            event.setCancelled(true);
+        if (itemFactory.isExpiredBlastPickaxe(tool)) {
             player.getInventory().setItemInMainHand(null);
-            player.sendMessage(TextUtil.parse("<red>" + TextUtil.toSmallCaps("waktu aktif pickaxe blast 3x3 kamu telah habis dan item otomatis hancur!")));
-            player.playSound(player.getLocation(), Sound.ENTITY_ITEM_BREAK, 1f, 0.8f);
+            player.sendMessage(TextUtil.color("&cPickaxe 3x3 kamu sudah kedaluwarsa dan hancur!"));
+            event.setCancelled(true);
             return;
         }
 
-        Block center = event.getBlock();
-        if (!isMineableByPickaxe(center.getType())) return;
+        if (breakingArea || itemFactory.getBlastLevel(tool) < 1) return;
 
-        BlockFace facing = getPlayerPrimaryFace(player);
-        breaking3x3.add(uuid);
+        Block center = event.getBlock();
+        breakingArea = true;
         try {
-            for (int a = -1; a <= 1; a++) {
-                for (int b = -1; b <= 1; b++) {
-                    if (a == 0 && b == 0) continue;
-                    Block target = getRelativeBlock(center, facing, a, b);
-                    if (target.getType().isAir()) continue;
-                    if (!isMineableByPickaxe(target.getType())) continue;
-                    if (target.getType().getHardness() < 0) continue; // Skip bedrock/unbreakable
-                    player.breakBlock(target);
+            for (int dx = -1; dx <= 1; dx++) {
+                for (int dy = -1; dy <= 1; dy++) {
+                    for (int dz = -1; dz <= 1; dz++) {
+                        if (dx == 0 && dy == 0 && dz == 0) continue;
+                        Block target = center.getRelative(dx, dy, dz);
+                        if (target.getType().isAir() || target.getType() == Material.BEDROCK) continue;
+                        if (target.getHardness() < 0) continue;
+
+                        BlockBreakEvent subEvent = new BlockBreakEvent(target, player);
+                        Bukkit.getPluginManager().callEvent(subEvent);
+                        if (!subEvent.isCancelled()) {
+                            target.breakNaturally(tool);
+                        }
+                    }
                 }
             }
         } finally {
-            breaking3x3.remove(uuid);
+            breakingArea = false;
         }
     }
 
-    private BlockFace getPlayerPrimaryFace(Player player) {
-        float pitch = player.getLocation().getPitch();
-        if (pitch < -45f) return BlockFace.UP;
-        if (pitch > 45f) return BlockFace.DOWN;
-        return player.getFacing();
-    }
-
-    private Block getRelativeBlock(Block center, BlockFace face, int a, int b) {
-        return switch (face) {
-            case UP, DOWN -> center.getRelative(a, 0, b);
-            case NORTH, SOUTH -> center.getRelative(a, b, 0);
-            case EAST, WEST -> center.getRelative(0, b, a);
-            default -> center.getRelative(a, b, 0);
-        };
-    }
-
-    private boolean isMineableByPickaxe(Material mat) {
-        if (!mat.isBlock() || mat.isAir() || mat == Material.WATER || mat == Material.LAVA) return false;
-        if (mat == Material.BEDROCK || mat == Material.BARRIER || mat == Material.END_PORTAL_FRAME || mat == Material.COMMAND_BLOCK) {
-            return false;
+    @EventHandler
+    public void onInventoryOpen(InventoryOpenEvent event) {
+        if (event.getPlayer() instanceof Player player) {
+            purgeExpiredInInventory(event.getInventory(), player);
+            purgeExpiredInInventory(player.getInventory(), player);
         }
-        String name = mat.name();
-        return name.contains("STONE")
-                || name.contains("ORE")
-                || name.contains("DEEPSLATE")
-                || name.contains("NETHERRACK")
-                || name.contains("BASALT")
-                || name.contains("BLACKSTONE")
-                || name.contains("END_STONE")
-                || name.contains("BRICK")
-                || name.contains("TERRACOTTA")
-                || name.contains("CONCRETE")
-                || name.contains("PRISMARINE")
-                || name.contains("QUARTZ")
-                || name.contains("SANDSTONE")
-                || name.contains("OBSIDIAN")
-                || name.contains("AMETHYST")
-                || name.contains("COPPER")
-                || name.contains("IRON")
-                || name.contains("GOLD")
-                || name.contains("DIAMOND")
-                || name.contains("EMERALD")
-                || name.contains("ANCIENT_DEBRIS")
-                || name.contains("ICE")
-                || name.contains("ANDESITE")
-                || name.contains("DIORITE")
-                || name.contains("GRANITE")
-                || name.contains("TUFF")
-                || name.contains("CALCITE")
-                || name.contains("DRIPSTONE");
+    }
+
+    @EventHandler
+    public void onChunkLoad(ChunkLoadEvent event) {
+        for (BlockState state : event.getChunk().getTileEntities()) {
+            if (state instanceof Container container) {
+                purgeExpiredInInventory(container.getInventory(), null);
+            }
+        }
+    }
+
+    @EventHandler
+    public void onEntityPickup(EntityPickupItemEvent event) {
+        if (itemFactory.isExpiredBlastPickaxe(event.getItem().getItemStack())) {
+            event.setCancelled(true);
+            event.getItem().remove();
+        }
+    }
+
+    @EventHandler
+    public void onPlayerJoin(PlayerJoinEvent event) {
+        purgeExpiredInInventory(event.getPlayer().getInventory(), event.getPlayer());
     }
 }
