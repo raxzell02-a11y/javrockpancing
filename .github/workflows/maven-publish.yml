@@ -1,0 +1,35 @@
+name: Build JavrockFish
+
+on:
+  push:
+    branches: [ "main", "master" ]
+  pull_request:
+    branches: [ "main", "master" ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          java-version: '21'
+          distribution: 'temurin'
+          cache: 'maven'
+
+      # Jika pom.xml berada di dalam folder JavrockFish/, gunakan working-directory: JavrockFish
+      # Jika pom.xml sudah di root repository, hapus baris working-directory di bawah ini
+      - name: Build with Maven
+        working-directory: JavrockFish
+        run: mvn clean package -DskipTests
+
+      - name: Upload JAR artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: JavrockFish-jar
+          path: JavrockFish/target/*.jar
